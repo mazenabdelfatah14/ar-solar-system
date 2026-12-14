@@ -1,0 +1,32 @@
+name: Build unsigned iOS app
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Download the Xcode project from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download ios-input --repo "$GITHUB_REPOSITORY" --pattern iOS.zip
+          unzip -q iOS.zip -d project
+      - name: Compile without signing
+        run: |
+          chmod -R +x project
+          XPROJ=$(find project -name Unity-iPhone.xcodeproj -type d | head -n 1)
+          xcodebuild -project "$XPROJ" -scheme Unity-iPhone -configuration Release \
+            -sdk iphoneos -destination generic/platform=iOS -derivedDataPath out \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO build
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R out/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qry ARSolarSystem.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARSolarSystem-ipa
+          path: ARSolarSystem.ipa
